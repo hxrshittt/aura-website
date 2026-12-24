@@ -524,6 +524,7 @@ function drawSlides() {
   $("#slides").innerHTML = slides.map(([p, bullets]) => `<div class="slide wrap"><div><h1>${esc(p.title || p.name)}</h1><ul>${bullets.map(x => `<li>${esc(x)}</li>`).join("")}</ul>
     <div class="actions"><a class="btn" href="#" data-product="${esc(p.id)}">View details</a><a class="btn ghost" href="#" data-jump="quote">Request a quote</a></div></div>
     <div class="stage">${picture(p)}</div></div>`).join("");
+  for (const stage of document.querySelectorAll("#slides .stage")) orbit(stage);
   $("#dots").replaceChildren(...slides.map(([p], i) => Object.assign(document.createElement("button"), {textContent: p.title || p.name, onclick: () => show(i)})));
   show(0);
 }
@@ -663,7 +664,7 @@ for (const f of document.querySelectorAll("form")) {
 document.querySelectorAll("main section, .door, .steps li").forEach(e => e.classList.add("reveal"));
 drawCatalogue(); route(); reveal();
 for (const s of document.querySelectorAll("[data-art]")) s.innerHTML = ART(+s.dataset.art);
-for (const s of document.querySelectorAll(".slide .stage, .page-head .stage")) orbit(s);
+for (const s of document.querySelectorAll(".page-head .stage")) orbit(s);
 orbit($("#about .stage"), true);
 loadCatalogue().catch(e => console.warn("Catalogue not loaded, showing the sample range.", e));
 
