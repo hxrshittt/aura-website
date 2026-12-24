@@ -10,7 +10,7 @@
   };
   const balls = {dark: sphere("#6fc3ff", "#123a7a"), light: sphere("#4c93e0", "#0a1f4d")};
   // [radius, tilt, roll, speed, spheres]
-  const RINGS = [[1, 1.32, -.3, .34, 2], [.86, 1.12, .45, -.26, 1], [.66, 1.45, .85, .5, 1]];
+  const RINGS = [[1, .36, -.32, .34, 2], [.86, .52, .46, -.26, 1], [.68, .3, 1.15, .5, 1]];
   let px = 0;
   addEventListener("pointermove", e => px = e.clientX / innerWidth - .5);
 
@@ -29,7 +29,7 @@
         if (c.height !== Math.round(h * d)) c.height = Math.round(h * d);
         const g = c.getContext("2d"); g.setTransform(d, 0, 0, d, 0, 0); g.clearRect(0, 0, w, h); return g;
       });
-      const size = Math.min(w * .4, h * .5), yaw = Math.sin(t * .25) * .35 + px * .9;
+      const size = Math.min(w * .42, h * .55), yaw = Math.sin(t * .25) * .35 + px * .9;
       for (const [r, tilt, roll, speed, count] of RINGS) {
         const at = a => {
           let x = r * Math.cos(a), y = 0, z = r * Math.sin(a);
