@@ -1,0 +1,85 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="robots" content="noindex">
+<title>Aura Admin</title>
+<style>
+*{box-sizing:border-box;margin:0;padding:0}
+body{font:16px/1.5 system-ui,sans-serif;background:#eef2f6;color:#18202e}
+header{background:#0a1f4d;color:#fff;padding:14px 20px;display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap}
+main{max-width:860px;margin:auto;padding:20px}
+button,select,.call{font:inherit;min-height:44px;padding:8px 16px;border-radius:6px;border:1px solid #c5ccd6;background:#fff;color:#0a1f4d;cursor:pointer;text-decoration:none;display:inline-flex;align-items:center}
+.primary{background:#1456a8;border-color:#1456a8;color:#fff}
+article{background:#fff;border-radius:8px;border-left:5px solid #1456a8;padding:16px;margin-top:14px;overflow-wrap:anywhere}
+article.service{border-left-color:#0b6b6f}
+article.done{opacity:.55}
+article p{white-space:pre-wrap;margin:6px 0 12px}
+small{color:#566175;display:block}
+.row{display:flex;gap:8px;flex-wrap:wrap}
+[hidden]{display:none!important}
+#msg{margin-bottom:12px}
+</style>
+</head>
+<body>
+<header><strong>AURA Admin</strong><button id="out" hidden>Sign out</button></header>
+<main>
+  <p id="msg" role="status">Loading...</p>
+  <button id="in" class="primary" hidden>Sign in with Google</button>
+  <div id="panel" hidden>
+    <label>Show <select id="filter"><option value="">All requests</option><option>Quote request</option><option>Service request</option></select></label>
+    <div id="list"></div>
+  </div>
+</main>
+<script src="config.js"></script>
+<script type="module">
+const $ = s => document.querySelector(s);
+const say = t => $("#msg").textContent = t;
+const el = (tag, text, cls) => { const e = document.createElement(tag); e.textContent = text ?? ""; if (cls) e.className = cls; return e; };
+
+async function start() {
+  if (!window.FIREBASE?.projectId) return say("The admin panel is not connected yet: Firebase settings are missing in config.js.");
+  const sdk = window.FIREBASE_SDK;
+  const [{initializeApp}, A, F] = await Promise.all(["app","auth","firestore"].map(m => import(`${sdk}firebase-${m}.js`)));
+  const app = initializeApp(window.FIREBASE), auth = A.getAuth(app), db = F.getFirestore(app);
+  let rows = [], stop;
+  const failed = e => say("That did not work: " + (e.code || e.message));
+
+  function draw() {
+    const shown = rows.filter(r => !$("#filter").value || r.type === $("#filter").value);
+    say(`${rows.filter(r => r.status === "new").length} new, ${rows.length} total`);
+    $("#list").replaceChildren(...shown.map(r => {
+      const card = el("article", "", `${r.type === "Service request" ? "service" : ""} ${r.status === "done" ? "done" : ""}`);
+      card.append(el("strong", `${r.name}${r.company ? ", " + r.company : ""}`),
+        el("small", `${r.type} | ${r.createdAt?.toDate().toLocaleString("en-IN") ?? "just now"}`),
+        el("p", [r.item, r.details].filter(Boolean).join("\n")));
+      const row = el("div", "", "row"), call = el("a", "Call " + r.phone, "call");
+      call.href = "tel:" + String(r.phone).replace(/[^+\d]/g, "");
+      const ref = F.doc(db, "enquiries", r.id);
+      const done = el("button", r.status === "done" ? "Mark as new" : "Mark as done");
+      done.onclick = () => F.updateDoc(ref, {status: r.status === "done" ? "new" : "done"}).catch(failed);
+      const del = el("button", "Delete");
+      del.onclick = () => confirm(`Delete the request from ${r.name}? This cannot be undone.`) && F.deleteDoc(ref).catch(failed);
+      row.append(call, done, del); card.append(row);
+      return card;
+    }));
+  }
+
+  $("#filter").onchange = draw;
+  $("#in").onclick = () => A.signInWithPopup(auth, new A.GoogleAuthProvider()).catch(failed);
+  $("#out").onclick = () => A.signOut(auth);
+  A.onAuthStateChanged(auth, user => {
+    stop?.(); rows = []; $("#list").replaceChildren();
+    $("#in").hidden = !!user; $("#out").hidden = !user; $("#panel").hidden = !user;
+    if (!user) return say("Sign in with the admin Google account.");
+    say("Loading requests...");
+    stop = F.onSnapshot(F.query(F.collection(db, "enquiries"), F.orderBy("createdAt", "desc"), F.limit(200)),
+      snap => { rows = snap.docs.map(d => ({id: d.id, ...d.data()})); draw(); },
+      e => { $("#panel").hidden = true; say(e.code === "permission-denied" ? `${user.email} is not an admin.` : "Could not load: " + e.code); });
+  });
+}
+start().catch(e => say("Could not start the admin panel: " + e.message));
+</script>
+</body>
+</html>

@@ -1,0 +1,28 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+    function isAdmin() {
+      return request.auth != null
+        && request.auth.token.email == 'harshitprabtani007@gmail.com'
+        && request.auth.token.email_verified == true;
+    }
+    function text(v, max) { return v is string && v.size() <= max; }
+
+    // shortcut: anyone can create, so bots can spam; turn on App Check if that starts.
+    match /enquiries/{id} {
+      allow create: if request.resource.data.keys().hasOnly(['type','name','company','phone','item','details','status','createdAt'])
+        && request.resource.data.keys().hasAll(['type','name','phone','status','createdAt'])
+        && request.resource.data.type in ['Quote request','Service request']
+        && request.resource.data.status == 'new'
+        && request.resource.data.createdAt == request.time
+        && text(request.resource.data.name, 100) && request.resource.data.name.size() > 0
+        && text(request.resource.data.phone, 30) && request.resource.data.phone.size() > 0
+        && text(request.resource.data.get('company', ''), 150)
+        && text(request.resource.data.get('item', ''), 200)
+        && text(request.resource.data.get('details', ''), 3000);
+      allow read, delete: if isAdmin();
+      allow update: if isAdmin()
+        && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['status']);
+    }
+  }
+}

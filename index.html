@@ -179,7 +179,7 @@ input,select,textarea{font-size:16px;font-weight:400}
     <label>Phone<input name="Phone" type="tel" required></label>
     <label>Product<select name="Product" id="psel"></select></label>
     <label class="full">Requirement<textarea name="Requirement" rows="4"></textarea></label>
-    <button class="btn">Send by email</button><p role="status"></p>
+    <button class="btn">Send request</button><p role="status"></p>
   </form></div></section>
 </div>
 
@@ -198,7 +198,7 @@ input,select,textarea{font-size:16px;font-weight:400}
     <label class="full">Instrument model and serial no.<input name="Instrument" required></label>
     <label>Service needed<select name="Service" id="ssel"></select></label>
     <label class="full">Problem details<textarea name="Details" rows="4"></textarea></label>
-    <button class="btn">Send by email</button><p role="status"></p>
+    <button class="btn">Send request</button><p role="status"></p>
   </form></div></section>
 </div>
 <section id="about"><div class="wrap"><h2>About Us</h2>
@@ -213,6 +213,7 @@ input,select,textarea{font-size:16px;font-weight:400}
   </div>
   <p>&copy; Aura Analytical Instrument Pvt. Ltd.</p></div></footer>
 
+<script src="config.js"></script>
 <script>
 // Vector instrument drawings, 400x300. Replace with real photos via PRODUCTS[i][3].
 const ART = (() => {
@@ -243,7 +244,7 @@ const ART = (() => {
 })();
 
 // EDIT HERE: your details and lists
-const CONTACT = {email:"", phone:"", address:""};
+const CONTACT = {email:"harshitprabtani007@gmail.com", phone:"+91 75674 40049", address:"Vadodara, Gujarat"};
 // Slides: [title, bullets, PRODUCTS position, photo file next to index.html (optional, e.g. "img/uv.jpg")]
 const SLIDES = [
   ["UV-Vis Spectrophotometer",["Absorbance and concentration measurement","Onboard method storage","Printer and PC connectivity"],0,""],
@@ -320,7 +321,20 @@ setInterval(() => paused || show((current+1) % SLIDES.length), 7000);
 const menu = open => { $("nav").classList.toggle("open", open); $(".burger").setAttribute("aria-expanded", open); };
 $(".burger").onclick = () => menu(!$("nav").classList.contains("open"));
 $("nav").addEventListener("click", e => e.target.closest("a") && menu(false));
-$("#contact").textContent = [CONTACT.phone, CONTACT.email, CONTACT.address].filter(Boolean).join("  |  ");
+for (const [text, href] of [[CONTACT.phone, "tel:" + CONTACT.phone.replace(/ /g, "")], ["WhatsApp us", "https://wa.me/" + CONTACT.phone.replace(/\D/g, "")], [CONTACT.email, "mailto:" + CONTACT.email], [CONTACT.address]]) {
+  if (!text) continue;
+  const line = document.createElement(href ? "a" : "span"); line.textContent = text; if (href) line.href = href;
+  const row = document.createElement("span"); row.style.display = "block"; row.append(line); $("#contact").append(row);
+}
+
+// Saves to the admin panel when Firebase is configured; otherwise the visitor's email app is used.
+async function saveEnquiry(type, v) {
+  const [{initializeApp, getApps}, F] = await Promise.all(["app","firestore"].map(m => import(`${window.FIREBASE_SDK}firebase-${m}.js`)));
+  const db = F.getFirestore(getApps()[0] || initializeApp(window.FIREBASE));
+  await F.addDoc(F.collection(db, "enquiries"), {type, name: v.Name, company: v.Company, phone: v.Phone,
+    item: [v.Product, v.Service, v.Instrument].filter(Boolean).join(" | "),
+    details: v.Requirement ?? v.Details, status: "new", createdAt: F.serverTimestamp()});
+}
 
 function route(){
   const side = ["products","service"].includes(location.hash.slice(1)) ? location.hash.slice(1) : "home";
@@ -344,14 +358,26 @@ document.addEventListener("click", e => {
 });
 for (const a of document.querySelectorAll("a[data-jump]")) a.href = "#";
 addEventListener("popstate", route);
-for (const f of document.querySelectorAll("form")) f.addEventListener("submit", e => {
-  e.preventDefault();
-  const note = f.querySelector("[role=status]");
-  if (!CONTACT.email) { note.textContent = "Contact email is not set up yet, so nothing was sent."; return; }
-  const body = [...new FormData(f)].map(([k,v]) => `${k}: ${v}`).join("\n");
-  location.href = `mailto:${CONTACT.email}?subject=${encodeURIComponent(f.dataset.subject)}&body=${encodeURIComponent(body)}`;
-  note.textContent = "Your email app should open. Press send there to finish.";
-});
+const LIMITS = {Name:100, Company:150, Phone:30, Instrument:150, Requirement:3000, Details:3000};
+for (const f of document.querySelectorAll("form")) {
+  for (const input of f.elements) if (LIMITS[input.name]) input.maxLength = LIMITS[input.name];
+  f.addEventListener("submit", async e => {
+    e.preventDefault();
+    const note = f.querySelector("[role=status]"), button = f.querySelector("button");
+    const mail = () => {
+      const body = [...new FormData(f)].map(([k,v]) => `${k}: ${v}`).join("\n");
+      location.href = `mailto:${CONTACT.email}?subject=${encodeURIComponent(f.dataset.subject)}&body=${encodeURIComponent(body)}`;
+    };
+    if (!window.FIREBASE?.projectId) { mail(); note.textContent = "Your email app should open. Press send there to finish."; return; }
+    button.disabled = true; note.textContent = "Sending...";
+    try {
+      await saveEnquiry(f.dataset.subject, Object.fromEntries(new FormData(f)));
+      f.reset(); note.textContent = "Sent. We will contact you soon.";
+    } catch {
+      note.textContent = `Could not send. Please call ${CONTACT.phone} or email ${CONTACT.email}.`;
+    } finally { button.disabled = false; }
+  });
+}
 </script>
 </body>
 </html>
