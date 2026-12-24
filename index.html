@@ -472,7 +472,7 @@ main>div:not([hidden]){animation:rise .5s ease}
 <dialog id="privacy" aria-labelledby="privacy-title"><div class="plain">
   <h2 id="privacy-title">Privacy</h2>
   <p>When you send a form we keep your name, company, phone, email and message so we can reply and give you service. They are stored in Google Firebase and only our staff can read them.</p>
-  <p>Our new-request alert is sent through FormSubmit and contains none of your details. We count how often products are viewed, without identifying anyone. The map is loaded from Google.</p>
+  <p>Your request is also emailed to us through Google, so we can answer quickly. We count how often products are viewed, without identifying anyone. The map is loaded from Google.</p>
   <p>To see or delete what we hold about you, contact us using the details at the bottom of this page.</p>
   <button class="btn" type="button" data-close>Close</button></div></dialog>
 <dialog id="cmp" aria-label="Product comparison"><div class="plain"><h2>Compare products</h2><div class="scroll"><table id="cmptable"></table></div><button class="btn" type="button" data-close>Close</button></div></dialog>
@@ -669,7 +669,7 @@ const ART = (() => {
 })();
 
 // EDIT HERE: your details and lists
-const ALERT_TO = "harshitprabtani007@gmail.com";
+const ALERT_URL = "https://script.google.com/macros/s/AKfycbwVceIuy7X1_XG_q0Vs34WCeCtJ8ac2780obrD7PdT88Jk2lwwM5Mafl3VNg0pd33lKSA/exec";
 const CONTACT = {email:"harshitprabtani007@gmail.com", phone:"+91 75674 40049", address:"Vadodara, Gujarat"};
 // Slides: [title, bullets, PRODUCTS position, photo file next to index.html (optional, e.g. "img/uv.jpg")]
 const SLIDES = [
@@ -807,9 +807,10 @@ async function saveEnquiry(type, v) {
     item: [v.Product, v.Service, v.Instrument].filter(Boolean).join(" | "),
     details: v.Requirement ?? v.Details, status: "new", createdAt: F.serverTimestamp(), ...(ticket && {ticket})});
   if (ticket) await F.setDoc(F.doc(db, "tickets", ticket), {status: "Received", createdAt: F.serverTimestamp()});
-  // The alert says only that something arrived; customer details never leave the database.
-  fetch("https://formsubmit.co/ajax/" + ALERT_TO, {method: "POST", headers: {"content-type": "application/json", accept: "application/json"},
-    body: JSON.stringify({_subject: `Aura website: new ${type.toLowerCase()}`, message: "A new request is waiting in your admin panel."})}).catch(() => {});
+  // Apps Script in the owner's Google account emails the details; see site/alerts.gs.
+  // no-cors: the reply is unreadable, and the request is already saved either way.
+  fetch(ALERT_URL, {method: "POST", mode: "no-cors", keepalive: true, body: JSON.stringify({type, ticket, name: v.Name, phone: v.Phone, email: v.Email, company: v.Company,
+    product: [v.Product, v.Service, v.Instrument].filter(Boolean).join(" | "), message: v.Requirement ?? v.Details})}).catch(() => {});
   return ticket;
 }
 
