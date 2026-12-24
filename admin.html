@@ -34,13 +34,33 @@ input,textarea,select{width:100%;font-size:16px}
 #preview img{width:120px;height:90px;object-fit:contain;background:#eef2f6;border-radius:6px}
 [hidden]{display:none!important}
 #msg{margin-bottom:12px}
+header strong{display:flex;align-items:center;gap:10px;letter-spacing:.08em}
+header strong img{height:34px;background:#fff;border-radius:8px;padding:3px}
+.gate>img{display:none}
+#sky{display:none;position:fixed;inset:0;overflow:hidden}
+.o-back,.o-front{position:absolute;inset:0;width:100%;height:100%;pointer-events:none}
+.signed-out{min-height:100vh;background:radial-gradient(120% 130% at 50% 20%,#163b85,#0a1f4d 45%,#050f2b)}
+.signed-out #sky{display:block}
+.signed-out header{position:relative;background:none}
+.signed-out main{position:relative;display:grid;place-items:center;min-height:calc(100vh - 80px)}
+.signed-out .gate{display:grid;justify-items:center;gap:14px;text-align:center;width:min(380px,100%);padding:36px 28px;background:#fff;border-radius:20px;box-shadow:0 40px 80px -30px #000c;transform:perspective(900px) rotateX(var(--rx,0deg)) rotateY(var(--ry,0deg));transition:transform .2s ease-out;animation:enter .8s cubic-bezier(.2,.7,.2,1) both}
+.signed-out .gate>img{display:block;width:150px;animation:flip 1.6s cubic-bezier(.2,.7,.2,1) both}
+.signed-out #in{width:100%}
+article,#panel form{box-shadow:0 14px 30px -22px #0a1f4d99;animation:enter .45s ease both}
+article{transition:transform .2s,box-shadow .2s}
+article:hover{transform:translateY(-3px);box-shadow:0 22px 34px -22px #0a1f4d99}
+@keyframes enter{from{opacity:0;transform:perspective(900px) translateY(26px) rotateX(12deg)}}
+@keyframes flip{from{transform:perspective(700px) rotateY(-360deg) scale(.4)}}
+@media(prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
 </style>
 </head>
-<body>
-<header><strong>AURA Admin</strong><span class="row" style="margin:0"><a class="call" href="index.html" target="_blank">View website</a><button id="out" hidden>Sign out</button></span></header>
+<body class="signed-out">
+<div id="sky" aria-hidden="true"></div>
+<header><strong><img src="logo-mark.png" alt="">AURA Admin</strong><span class="row" style="margin:0"><a class="call" href="index.html" target="_blank">View website</a><button id="out" hidden>Sign out</button></span></header>
 <main>
+  <div class="gate"><img src="logo-mark.png" alt="Aura Analytical Instrument">
   <p id="msg" role="status">Loading...</p>
-  <button id="in" class="primary" hidden>Sign in with Google</button>
+  <button id="in" class="primary" hidden>Sign in with Google</button></div>
   <div id="panel" hidden>
     <nav><button data-tab="requests">Requests</button><button data-tab="customers">Customers</button><button data-tab="products">Products</button><button data-tab="menus">Menus</button></nav>
 
@@ -80,6 +100,8 @@ input,textarea,select{width:100%;font-size:16px}
   </div>
 </main>
 <script src="config.js"></script>
+<script src="orbit.js"></script>
+<script>orbit(document.getElementById("sky"))</script>
 <script type="module">
 const $ = s => document.querySelector(s);
 const say = t => $("#msg").textContent = t;
@@ -248,7 +270,7 @@ async function start() {
   A.onAuthStateChanged(auth, user => {
     stops.forEach(s => s()); stops = []; requests = []; products = []; menus = []; clearForm();
     for (const id of ["#rlist", "#clist", "#prodlist", "#mlist"]) $(id).replaceChildren();
-    $("#in").hidden = !!user; $("#out").hidden = !user; $("#panel").hidden = !user;
+    document.body.classList.toggle("signed-out", !user); $("#in").hidden = !!user; $("#out").hidden = !user; $("#panel").hidden = !user;
     if (!user) return say("Sign in with the admin Google account.");
     say("Loading...");
     const denied = e => { $("#panel").hidden = true; say(e.code === "permission-denied" ? `${user.email} is not an admin.` : "Could not load: " + e.code); };
