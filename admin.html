@@ -49,6 +49,51 @@ header strong img{height:34px;background:#fff;border-radius:8px;padding:3px}
 article,#panel form{box-shadow:0 14px 30px -22px #0a1f4d99;animation:enter .45s ease both}
 article{transition:transform .2s,box-shadow .2s}
 article:hover{transform:translateY(-3px);box-shadow:0 22px 34px -22px #0a1f4d99}
+/* Signed-in layout */
+.side{display:grid;gap:8px;align-content:start}
+body:not(.signed-out) header{position:sticky;top:0;z-index:5;background:linear-gradient(90deg,#071738,#123a80);box-shadow:0 10px 30px -18px #0a1f4d}
+body:not(.signed-out) main{max-width:1240px}
+body:not(.signed-out) .gate{margin-bottom:12px;color:#566175;font-size:14px;min-height:21px}
+body:not(.signed-out) #msg{margin:0}
+#panel{display:grid;grid-template-columns:200px minmax(0,1fr);gap:20px;align-items:start}
+.side{position:sticky;top:88px;background:#fff;border-radius:16px;padding:12px;box-shadow:0 18px 40px -28px #0a1f4d}
+.side button{width:100%;text-align:left;border-color:transparent;font-weight:600;margin:0}
+.side button:hover{background:#eef3fb}
+.side button[aria-pressed=true]{background:linear-gradient(135deg,#1456a8,#0a1f4d);color:#fff;box-shadow:0 12px 20px -12px #1456a8}
+.content{min-width:0}
+.banner{position:relative;overflow:hidden;border-radius:18px;background:radial-gradient(120% 160% at 80% 0,#1d4ea6,#0a1f4d 55%,#050f2b);color:#fff;min-height:170px;display:grid;grid-template-columns:minmax(0,1fr) auto;align-items:center;gap:12px;padding:20px 24px}
+.banner h1{font-size:28px;line-height:1.2}
+.banner p{color:#b9cbee;font-size:14px;margin-top:4px}
+.objects{display:flex;align-items:center;gap:6px}
+.obj{display:block;width:120px;height:130px;pointer-events:none}
+.obj.helix{width:70px}
+.stats{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:14px;margin:16px 0}
+.stat{background:#fff;border-radius:14px;padding:14px 16px;border-bottom:4px solid #1456a8;box-shadow:0 18px 30px -24px #0a1f4d;transform:perspective(700px) rotateX(var(--rx,0deg)) rotateY(var(--ry,0deg));transition:transform .2s ease-out}
+.stat b{display:block;font-size:30px;line-height:1.2;color:#0a1f4d}
+article,#panel form{border-radius:14px}
+article{margin:0}
+#rlist,#clist,#prodlist,#mlist{display:grid;gap:12px;align-content:start;min-width:0}
+#rlist,#customers .row{margin-top:12px}
+#prodlist h2,#clist h2{margin:0}
+#products:not([hidden]),#menus:not([hidden]){display:grid;grid-template-columns:minmax(0,360px) minmax(0,1fr);gap:18px;align-items:start}
+#mlist article{display:grid;grid-template-columns:minmax(0,1fr) auto;align-items:center;gap:10px;padding:10px 14px;min-height:66px}
+@media(max-width:699px){#mlist article{grid-template-columns:minmax(0,1fr)}}
+#mlist .row{margin:0;gap:6px}
+#mform{position:sticky;top:88px}
+@media(max-width:1099px){#mform{position:static}}
+#mlist .row button{font-size:14px;padding:6px 10px}
+#mlist article.sub{margin-left:28px}
+@media(max-width:1099px){#products:not([hidden]),#menus:not([hidden]){grid-template-columns:minmax(0,1fr)}}
+@media(max-width:799px){
+  main{padding:12px}
+  #panel{grid-template-columns:minmax(0,1fr);gap:12px}
+  .side{position:static;grid-template-columns:repeat(2,minmax(0,1fr))}
+  .side button{text-align:center}
+  .banner{grid-template-columns:minmax(0,1fr);padding:16px;text-align:center;justify-items:center}
+  .obj{width:92px;height:96px}
+  .obj.helix{width:52px}
+  .stats{grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}
+}
 @keyframes enter{from{opacity:0;transform:perspective(900px) translateY(26px) rotateX(12deg)}}
 @keyframes flip{from{transform:perspective(700px) rotateY(-360deg) scale(.4)}}
 @media(prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
@@ -62,7 +107,15 @@ article:hover{transform:translateY(-3px);box-shadow:0 22px 34px -22px #0a1f4d99}
   <p id="msg" role="status">Loading...</p>
   <button id="in" class="primary" hidden>Sign in with Google</button></div>
   <div id="panel" hidden>
-    <nav><button data-tab="requests">Requests</button><button data-tab="customers">Customers</button><button data-tab="products">Products</button><button data-tab="menus">Menus</button></nav>
+    <nav class="side"><button data-tab="requests">Requests</button><button data-tab="customers">Customers</button><button data-tab="products">Products</button><button data-tab="menus">Menus</button></nav>
+    <div class="content">
+    <div class="banner"><div><h1 id="title"></h1><p id="hint"></p></div><div class="objects" aria-hidden="true"></div></div>
+    <div class="stats">
+      <div class="stat shot"><b id="snew">0</b>New requests</div>
+      <div class="stat shot"><b id="scus">0</b>Customers</div>
+      <div class="stat shot"><b id="spro">0</b>Products</div>
+      <div class="stat shot"><b id="smen">0</b>Menus and submenus</div>
+    </div>
 
     <section id="requests">
       <label>Show <select id="filter"><option value="">All requests</option><option>Quote request</option><option>Service request</option></select></label>
@@ -97,12 +150,16 @@ article:hover{transform:translateY(-3px);box-shadow:0 22px 34px -22px #0a1f4d99}
       </form>
       <div id="mlist"></div>
     </section>
+    </div>
   </div>
 </main>
 <script src="config.js"></script>
 <script src="menu.js"></script>
 <script src="orbit.js"></script>
-<script>orbit(document.getElementById("sky"))</script>
+<script>
+orbit(document.getElementById("sky"));
+for (const kind of ["molecule", "flask", "helix"]) solid(document.querySelector(".objects"), kind);
+</script>
 <script type="module">
 const $ = s => document.querySelector(s);
 const say = t => $("#msg").textContent = t;
@@ -120,13 +177,25 @@ async function start() {
   const saveMenus = items => F.setDoc(F.doc(db, "site", "menu"), {items}).then(() => say("Menus saved.")).catch(failed);
 
   const tab = name => {
-    for (const s of document.querySelectorAll("#panel > section")) s.hidden = s.id !== name;
+    for (const s of document.querySelectorAll("#panel section")) s.hidden = s.id !== name;
     for (const b of document.querySelectorAll("nav button")) b.setAttribute("aria-pressed", b.dataset.tab === name);
+    [$("#title").textContent, $("#hint").textContent] = {
+      requests: ["Requests", "Quote and service requests from the website."],
+      customers: ["Customers", "Everyone who has written to you."],
+      products: ["Products", "Add instruments with photos and details."],
+      menus: ["Menus", "Arrange what visitors see in the website menus."]}[name];
   };
   for (const b of document.querySelectorAll("nav button")) b.onclick = () => tab(b.dataset.tab);
   tab("requests");
 
+  const stats = () => {
+    $("#snew").textContent = requests.filter(r => r.status === "new").length;
+    $("#scus").textContent = customers().length;
+    $("#spro").textContent = products.length;
+    $("#smen").textContent = menus.filter(m => !m.fixed).length;
+  };
   function drawRequests() {
+    stats();
     const shown = requests.filter(r => !$("#filter").value || r.type === $("#filter").value);
     say(`${requests.filter(r => r.status === "new").length} new, ${requests.length} total`);
     $("#rlist").replaceChildren(...shown.map(r => {
@@ -217,6 +286,7 @@ async function start() {
   };
 
   function drawProducts() {
+    stats();
     $("#prodlist").replaceChildren(el("h2", `${products.length} products`), ...products.map(p => {
       const card = el("article");
       if (p.photo) card.append(Object.assign(el("img"), {src: p.photo, alt: ""}));
