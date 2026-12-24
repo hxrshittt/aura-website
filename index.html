@@ -304,6 +304,54 @@ main>div:not([hidden]){animation:rise .5s ease}
   .menu.cat ul,.menu.cat:hover ul,.menu.cat:focus-within ul{display:block;position:static;border:0;box-shadow:none;padding:0 0 0 18px;min-width:0}
 }
 @media(max-width:699px){.pd{grid-template-columns:minmax(0,1fr);padding:56px 18px 20px}}
+/* Laptop and wider: use the width, scroll less */
+@media(min-width:921px){
+  section{padding:36px 0}
+  h2{margin-bottom:18px}
+  .slide{min-height:390px;padding-top:20px;padding-bottom:6px}
+  .stage>svg,.stage>img{max-width:470px}
+  #dots button{padding:10px 0 14px}
+  .door,.door.s{padding-top:24px;padding-bottom:24px}
+  .door .stage>svg{max-width:210px;justify-self:center}
+  #models{padding-top:8px;padding-bottom:8px}
+  #models .obj{height:120px}
+  #home>section .wrap{display:grid;grid-template-columns:230px minmax(0,1fr);gap:0 28px;align-content:start}
+  #home>section h2{font-size:28px}
+  #home>section .tabs{grid-column:1;grid-row:2;flex-direction:column;align-items:stretch;margin:0}
+  #home>section h2{grid-column:1}
+  #home>section .tiles{grid-column:2;grid-row:1/span 2;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:14px;align-content:start}
+  .page-head{padding:14px 0}
+  .page-head .wrap{min-height:230px}
+  .page-head h1{font-size:40px}
+  .page-head .stage>svg{max-width:300px}
+  #products>section:not(.band) .wrap{display:grid;grid-template-columns:minmax(0,1fr) 320px;column-gap:24px;align-items:center}
+  #cats,#none,#plist{grid-column:1/-1}
+  #products>section:not(.band) h2{grid-column:1;grid-row:1}
+  #products .search{grid-column:2;grid-row:1;margin-bottom:18px}
+  #cats{margin-bottom:18px}
+  #plist{grid-template-columns:repeat(6,minmax(0,1fr));gap:14px}
+  #plist .card{padding:10px 10px 14px;font-size:14px}
+  #plist .card h3{font-size:15px}
+  #slist{gap:0 18px}
+  #slist .card{padding:16px 18px;margin-bottom:16px}
+  .steps{gap:18px}
+  .steps li{display:grid;grid-template-columns:auto minmax(0,1fr);column-gap:12px;align-content:start;padding:16px}
+  .steps li::before{grid-row:span 2;margin:0}
+  form{grid-template-columns:repeat(4,minmax(0,1fr));max-width:none;gap:14px}
+  label.full{grid-column:span 2}
+  #quote label:has(textarea){grid-column:span 3}
+  #ticket label:has(select){grid-column:span 2}
+  #ticket label:has(textarea){grid-column:1/-1}
+  textarea{height:80px}
+  #about{padding:12px 0}
+  #about h2{margin-bottom:8px}
+  #about .stage{min-height:150px}
+  #about .stage>img{max-width:190px}
+  footer{padding:28px 0 14px}
+  footer .cols{grid-template-columns:repeat(2,minmax(0,2fr)) minmax(0,1.4fr);margin-bottom:12px}
+  footer ul{columns:2;column-gap:18px}
+  footer img{height:76px;margin-bottom:6px}
+}
 @media(prefers-reduced-motion:reduce){
   *,*::before,*::after{animation:none!important;transition:none!important}
   .reveal{opacity:1;transform:none}

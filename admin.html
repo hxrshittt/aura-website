@@ -94,6 +94,34 @@ article{margin:0}
   .obj.helix{width:52px}
   .stats{grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}
 }
+/* Laptop and wider: use the width, scroll less */
+@media(min-width:800px){
+  main{padding-top:12px}
+  body:not(.signed-out) .gate{margin-bottom:6px}
+  .banner{min-height:0;padding:10px 22px}
+  .banner h1{font-size:22px}
+  .obj{width:84px;height:76px}
+  .obj.helix{width:44px}
+  .stats{margin:12px 0;gap:10px}
+  .stat{display:flex;align-items:center;gap:10px;padding:8px 14px}
+  .stat b{font-size:22px}
+  #rlist:not(:empty),#clist:not(:empty){grid-template-columns:repeat(auto-fill,minmax(320px,1fr))}
+  #clist h2{grid-column:1/-1}
+  #filter{width:240px}
+  #products:not([hidden]),#menus:not([hidden]){grid-template-columns:minmax(0,1fr);gap:14px}
+  #pform{grid-template-columns:repeat(3,minmax(0,1fr));align-items:start}
+  #pform>*{grid-column:1/-1}
+  #pform>label{grid-column:auto}
+  #pform textarea{height:84px}
+  #pform>label:has(textarea[name=details]){grid-column:span 2}
+  #prodlist{grid-template-columns:repeat(auto-fill,minmax(280px,1fr))}
+  #prodlist h2{grid-column:1/-1;margin:0}
+  #mform{position:static;grid-template-columns:auto minmax(0,1fr) minmax(0,1fr) auto;align-items:end}
+  #mform>strong{align-self:center}
+  #mlist{display:block;columns:2;column-gap:14px}
+  #mlist article{break-inside:avoid;margin-bottom:8px;padding:6px 10px;min-height:0;grid-template-columns:minmax(0,1fr)}
+  #mlist article.sub{margin-left:18px}
+}
 @keyframes enter{from{opacity:0;transform:perspective(900px) translateY(26px) rotateX(12deg)}}
 @keyframes flip{from{transform:perspective(700px) rotateY(-360deg) scale(.4)}}
 @media(prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
