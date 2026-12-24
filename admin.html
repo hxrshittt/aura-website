@@ -29,7 +29,9 @@ small{color:#566175;display:block}
 form{background:#fff;border-radius:8px;padding:16px;display:grid;gap:12px}
 label{display:grid;gap:4px;font-weight:600;font-size:14px}
 input,textarea,select{width:100%;font-size:16px}
-#preview{max-width:220px;border-radius:6px}
+#preview{display:flex;gap:10px;flex-wrap:wrap}
+#preview figure{display:grid;gap:4px;text-align:center}
+#preview img{width:120px;height:90px;object-fit:contain;background:#eef2f6;border-radius:6px}
 [hidden]{display:none!important}
 #msg{margin-bottom:12px}
 </style>
@@ -59,8 +61,8 @@ input,textarea,select{width:100%;font-size:16px}
         <label>Menu or submenu<select name="menu" id="pmenusel"></select></label>
         <label>Short description<textarea name="summary" rows="2" required maxlength="500"></textarea></label>
         <label>Details, one point per line<textarea name="details" rows="5" maxlength="5000"></textarea></label>
-        <label>Photo<input type="file" id="photo" accept="image/*"></label>
-        <img id="preview" alt="Selected photo" hidden>
+        <label>Photos (up to 5, the first is the cover)<input type="file" id="photo" accept="image/*" multiple></label>
+        <div id="preview"></div>
         <div class="row"><button class="primary" id="psave">Save product</button><button type="button" id="pcancel">Clear</button></div>
       </form>
       <div id="prodlist"></div>
@@ -88,7 +90,7 @@ async function start() {
   if (!window.FIREBASE?.projectId) return say("The admin panel is not connected yet: Firebase settings are missing in config.js.");
   const [{initializeApp}, A, F] = await Promise.all(["app", "auth", "firestore"].map(m => import(`${window.FIREBASE_SDK}firebase-${m}.js`)));
   const app = initializeApp(window.FIREBASE), auth = A.getAuth(app), db = F.getFirestore(app);
-  let requests = [], products = [], menus = [], stops = [], editing = null, photo = "";
+  let requests = [], products = [], menus = [], stops = [], editing = null, photos = [];
   const failed = e => say("That did not work: " + (e.code || e.message));
   const menuName = id => { const m = menus.find(x => x.id === id); return !m ? "No menu" : m.parent ? `${menuName(m.parent)} > ${m.name}` : m.name; };
   const ordered = () => menus.filter(m => !m.parent).flatMap(m => [m, ...menus.filter(s => s.parent === m.id)]);
@@ -156,24 +158,32 @@ async function start() {
       const g = canvas.getContext("2d");
       g.fillStyle = "#fff"; g.fillRect(0, 0, canvas.width, canvas.height); g.drawImage(img, 0, 0, canvas.width, canvas.height);
       const url = canvas.toDataURL("image/jpeg", .82);
-      if (url.length < 250000) return url;
+      if (url.length < 180000) return url; // 5 of these stay under the 1 MB record limit
     }
     throw new Error("Photo is too large");
   }
-  const preview = () => { $("#preview").hidden = !photo; $("#preview").src = photo || ""; };
+  const preview = () => $("#preview").replaceChildren(...photos.map((src, i) => {
+    const fig = el("figure");
+    fig.append(Object.assign(el("img"), {src, alt: `Photo ${i + 1}`}), button("Remove", () => { photos.splice(i, 1); preview(); }));
+    return fig;
+  }));
   $("#photo").onchange = async e => {
-    if (!e.target.files[0]) return;
+    const files = [...e.target.files], list = photos;
+    e.target.value = "";
+    if (!files.length) return;
     $("#psave").disabled = true;
-    try { photo = await shrink(e.target.files[0]); preview(); }
-    catch { e.target.value = ""; say("That photo could not be read. Use a JPG or PNG."); }
-    finally { $("#psave").disabled = false; }
+    try {
+      for (const file of files.slice(0, 5 - list.length)) list.push(await shrink(file));
+      if (files.length + list.length > 5 && list.length === 5) say("A product can have up to 5 photos.");
+    } catch { say("A photo could not be read. Use JPG or PNG."); }
+    finally { $("#psave").disabled = false; if (list === photos) preview(); }
   };
-  const clearForm = () => { editing = null; photo = ""; $("#pform").reset(); preview(); $("#ptitle").textContent = "Add a product"; };
+  const clearForm = () => { editing = null; photos = []; $("#pform").reset(); preview(); $("#ptitle").textContent = "Add a product"; };
   $("#pcancel").onclick = clearForm;
   $("#pform").onsubmit = async e => {
     e.preventDefault();
     const f = e.target.elements;
-    const data = {name: f.namedItem("name").value.trim(), menu: f.namedItem("menu").value, summary: f.summary.value.trim(), details: f.details.value.trim(), photo};
+    const data = {name: f.namedItem("name").value.trim(), menu: f.namedItem("menu").value, summary: f.summary.value.trim(), details: f.details.value.trim(), photo: photos[0] || "", more: photos.slice(1)};
     if (!data.name) return say("Enter a product name.");
     $("#psave").disabled = true; say("Saving...");
     try {
@@ -190,7 +200,7 @@ async function start() {
       card.append(el("strong", p.name), el("small", menuName(p.menu)), el("p", p.summary));
       const row = el("div", "", "row");
       row.append(button("Edit", () => {
-        editing = p.id; photo = p.photo || ""; preview(); $("#photo").value = "";
+        editing = p.id; photos = [p.photo, ...(p.more || [])].filter(Boolean); preview();
         const f = $("#pform").elements;
         f.namedItem("name").value = p.name; f.namedItem("menu").value = p.menu || ""; f.summary.value = p.summary || ""; f.details.value = p.details || "";
         $("#ptitle").textContent = "Edit product"; $("#pform").scrollIntoView();
