@@ -100,6 +100,7 @@ article:hover{transform:translateY(-3px);box-shadow:0 22px 34px -22px #0a1f4d99}
   </div>
 </main>
 <script src="config.js"></script>
+<script src="menu.js"></script>
 <script src="orbit.js"></script>
 <script>orbit(document.getElementById("sky"))</script>
 <script type="module">
@@ -235,12 +236,12 @@ async function start() {
   function drawMenus() {
     const tops = menus.filter(m => !m.parent), chosen = $("#pmenusel").value;
     $("#parentsel").replaceChildren(new Option("Main menu", ""), ...tops.map(m => new Option(`Submenu of ${m.name}`, m.id)));
-    $("#pmenusel").replaceChildren(new Option("No menu", ""), ...ordered().map(m => new Option(menuName(m.id), m.id)));
+    $("#pmenusel").replaceChildren(new Option("No menu", ""), ...ordered().filter(m => m.id !== "service" && m.parent !== "service").map(m => new Option(menuName(m.id), m.id)));
     $("#pmenusel").value = chosen;
     $("#mlist").replaceChildren(...ordered().map(m => {
       const card = el("article", "", m.parent ? "sub" : ""), row = el("div", "", "row");
       const move = step => {
-        const peers = menus.filter(x => x.parent === m.parent), other = peers[peers.indexOf(m) + step];
+        const peers = menus.filter(x => x.parent === m.parent && !x.fixed), other = peers[peers.indexOf(m) + step];
         if (!other) return;
         const items = [...menus], i = items.indexOf(m), j = items.indexOf(other);
         [items[i], items[j]] = [items[j], items[i]]; saveMenus(items);
@@ -252,7 +253,7 @@ async function start() {
           if (menus.some(x => x.parent === m.id) || products.some(p => p.menu === m.id)) return say(`Move or delete the submenus and products in ${m.name} first.`);
           if (confirm(`Delete the menu ${m.name}?`)) saveMenus(menus.filter(x => x !== m));
         }));
-      card.append(row);
+      if (!m.fixed) card.append(row);
       return card;
     }));
   }
@@ -278,7 +279,7 @@ async function start() {
     const docs = snap => snap.docs.map(d => ({...d.data(), id: d.id}));
     watch(F.query(F.collection(db, "enquiries"), F.orderBy("createdAt", "desc"), F.limit(1000)), s => { requests = docs(s); drawRequests(); });
     watch(F.query(F.collection(db, "products"), F.orderBy("createdAt", "desc")), s => { products = docs(s); drawProducts(); });
-    watch(F.doc(db, "site", "menu"), s => { menus = s.data()?.items || []; drawMenus(); drawProducts(); });
+    watch(F.doc(db, "site", "menu"), s => { menus = withMenuDefaults(s.data()?.items || []); drawMenus(); drawProducts(); });
   });
 }
 start().catch(e => say("Could not start the admin panel: " + e.message));

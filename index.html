@@ -392,6 +392,16 @@ main>div:not([hidden]){animation:rise .5s ease}
 </dialog>
 <script src="config.js"></script>
 <script>
+// The website's built-in menus, shared by the site and the admin panel. Once the admin saves any menu change, the saved list is used instead.
+window.withMenuDefaults = saved => {
+  if (saved.some(m => m.id === "products")) return saved;
+  const group = (id, name, prefix, names) => [{id, name, parent: "", fixed: true}, ...names.map((n, i) => ({id: prefix + i, name: n, parent: id}))];
+  return [
+    ...group("products", "Products", "c", ["UV-Vis spectrophotometers", "HPLC and GC systems", "pH and conductivity meters", "Titrators", "Analytical balances", "Melting point apparatus"]),
+    ...group("service", "Service", "v", ["Installation and training", "Calibration", "IQ / OQ / PQ", "Repair", "Annual maintenance contract", "Spares and consumables", "Warranty", "Documentation"]),
+    ...saved];
+};
+
 // Vector instrument drawings, 400x300. Replace with real photos via PRODUCTS[i][3].
 const ART = (() => {
   const R = (x,y,w,h,f,r=6,e="") => `<rect x="${x}" y="${y}" width="${w}" height="${h}" rx="${r}" fill="${f}" ${e}/>`;
@@ -594,13 +604,15 @@ const INDUSTRIES = {"Pharmaceutical":[0,1,3,4,5],"Chemical":[0,1,2,3,5],"Food an
 const $ = s => document.querySelector(s);
 const esc = v => String(v ?? "").replace(/[&<>"']/g, c => `&#${c.charCodeAt(0)};`);
 const calm = matchMedia("(prefers-reduced-motion: reduce)").matches;
-let products = PRODUCTS.map(([name, summary], i) => ({id: "s" + i, name, summary, art: i, menu: ""}));
-let menus = [], filter = "", live = false;
+let products = PRODUCTS.map(([name, summary], i) => ({id: "s" + i, name, summary, art: i, menu: "c" + i}));
+let menus = withMenuDefaults([]), filter = "", live = false;
 const byId = id => products.find(p => p.id === id);
 const picture = p => /^data:image\//.test(p.photo || "") ? `<img src="${esc(p.photo)}" alt="${esc(p.name)}">` : ART(p.art ?? 0);
 const inMenu = (p, id) => !id || p.menu === id || menus.find(m => m.id === p.menu)?.parent === id;
 const link = (label, data) => `<a href="#" ${data}>${esc(label)}</a>`;
-const names = () => live && menus.length ? menus.filter(m => !m.parent).map(m => link(m.name, `data-cat="${esc(m.id)}"`)) : products.slice(0, 12).map(p => link(p.name, `data-product="${esc(p.id)}"`));
+const subsOf = id => menus.filter(m => m.parent === id);
+const ownMenus = () => menus.filter(m => !m.parent && !m.fixed);
+const names = () => subsOf("products").map(m => link(m.name, `data-cat="${esc(m.id)}"`));
 
 function drawList() {
   const q = $("#search").value.trim().toLowerCase();
@@ -614,7 +626,7 @@ function drawList() {
 // Home tabs: industries for the sample range, your own menus once real products exist.
 function drawTabs() {
   const groups = live
-    ? menus.filter(m => !m.parent).map(m => [m.name, products.filter(p => inMenu(p, m.id))])
+    ? [...subsOf("products"), ...ownMenus()].map(m => [m.name, products.filter(p => inMenu(p, m.id))])
     : Object.entries(INDUSTRIES).map(([n, ids]) => [n, ids.map(i => products[i])]);
   const used = groups.filter(g => g[1].length);
   if (!used.length) used.push(["All products", products]);
@@ -646,7 +658,7 @@ function drawSlides() {
 
 function drawMenus() {
   for (const el of document.querySelectorAll("nav .cat")) el.remove();
-  const tops = menus.filter(m => !m.parent);
+  const tops = ownMenus();
   for (const m of tops) {
     const subs = menus.filter(s => s.parent === m.id);
     const div = document.createElement("div"); div.className = "menu cat";
@@ -654,24 +666,26 @@ function drawMenus() {
       (subs.length ? `<ul>${subs.map(s => `<li>${link(s.name, `data-cat="${esc(s.id)}"`)}</li>`).join("")}</ul>` : "");
     $('nav a[data-jump="about"]').before(div);
   }
-  const chips = [["", "All"], ...tops.flatMap(m => [[m.id, m.name], ...menus.filter(s => s.parent === m.id).map(s => [s.id, `${m.name}: ${s.name}`])])];
-  $("#cats").replaceChildren(...(menus.length ? chips.map(([id, name]) => {
+  const chips = [["", "All"], ...subsOf("products").map(m => [m.id, m.name]), ...tops.flatMap(m => [[m.id, m.name], ...menus.filter(s => s.parent === m.id).map(s => [s.id, `${m.name}: ${s.name}`])])];
+  $("#cats").replaceChildren(...chips.map(([id, name]) => {
     const b = Object.assign(document.createElement("button"), {textContent: name, onclick: () => { filter = id; drawList(); }});
     b.dataset.cat = id; return b;
-  }) : []));
+  }));
 }
 
 function drawCatalogue() {
   drawMenus();
   for (const id of ["#pmenu", "#pfoot"]) $(id).innerHTML = names().map(a => `<li>${a}</li>`).join("");
   $("#psel").replaceChildren(...products.map(p => new Option(p.name)));
-  drawList(); drawTabs(); drawSlides();
+  drawServices(); drawList(); drawTabs(); drawSlides();
 }
 
-for (const [i, [name, text]] of SERVICES.entries()) {
-  $("#slist").insertAdjacentHTML("beforeend", `<article class="card reveal" id="ticket-${i}"><h3>${name}</h3><p>${text}</p><a href="#" data-jump="ticket" data-pick="${name}">Enquire</a></article>`);
-  $("#ssel").add(new Option(name));
-  for (const id of ["#smenu", "#sfoot"]) $(id).insertAdjacentHTML("beforeend", `<li><a href="#" data-jump="ticket-${i}">${name}</a></li>`);
+// Cards, dropdown, footer and enquiry form all follow the Service menu; built-in entries keep their description.
+function drawServices() {
+  const list = subsOf("service");
+  $("#slist").innerHTML = list.map((m, i) => `<article class="card reveal" id="ticket-${i}"><h3>${esc(m.name)}</h3><p>${esc(SERVICES[m.id.slice(1)]?.[1] ?? "Tell us what you need.")}</p><a href="#" data-jump="ticket" data-pick="${esc(m.name)}">Enquire</a></article>`).join("");
+  $("#ssel").replaceChildren(...list.map(m => new Option(m.name)));
+  for (const id of ["#smenu", "#sfoot"]) $(id).innerHTML = list.map((m, i) => `<li><a href="#" data-jump="ticket-${i}">${esc(m.name)}</a></li>`).join("");
 }
 
 const seen = calm || !window.IntersectionObserver ? null : new IntersectionObserver(es => es.forEach(e => e.isIntersecting && (e.target.classList.add("in"), seen.unobserve(e.target))), {rootMargin: "0px 0px -40px 0px"});
@@ -685,7 +699,7 @@ async function loadCatalogue() {
   if (!window.FIREBASE?.projectId) return;
   const [F, db] = await firebase();
   const [menu, list] = await Promise.all([F.getDoc(F.doc(db, "site", "menu")), F.getDocs(F.query(F.collection(db, "products"), F.orderBy("createdAt", "desc")))]);
-  menus = menu.data()?.items || [];
+  menus = withMenuDefaults(menu.data()?.items || []);
   // shortcut: every visit downloads every photo; move photos to file storage past about 50 products.
   if (list.docs.length) { live = true; products = list.docs.map(d => ({...d.data(), id: d.id})); }
   drawCatalogue();
