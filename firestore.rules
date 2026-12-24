@@ -8,15 +8,30 @@ service cloud.firestore {
     }
     function text(v, max) { return v is string && v.size() <= max; }
 
+    // Catalogue: anyone can read it, only the admin can change it.
+    match /products/{id} {
+      allow read: if true;
+      allow delete: if isAdmin();
+      allow create, update: if isAdmin()
+        && text(request.resource.data.name, 150) && text(request.resource.data.summary, 500)
+        && text(request.resource.data.details, 5000) && text(request.resource.data.menu, 60)
+        && text(request.resource.data.photo, 300000);
+    }
+    match /site/menu {
+      allow read: if true;
+      allow write: if isAdmin() && request.resource.data.items is list;
+    }
+
     // shortcut: anyone can create, so bots can spam; turn on App Check if that starts.
     match /enquiries/{id} {
-      allow create: if request.resource.data.keys().hasOnly(['type','name','company','phone','item','details','status','createdAt'])
-        && request.resource.data.keys().hasAll(['type','name','phone','status','createdAt'])
+      allow create: if request.resource.data.keys().hasOnly(['type','name','email','company','phone','item','details','status','createdAt'])
+        && request.resource.data.keys().hasAll(['type','name','email','phone','status','createdAt'])
         && request.resource.data.type in ['Quote request','Service request']
         && request.resource.data.status == 'new'
         && request.resource.data.createdAt == request.time
         && text(request.resource.data.name, 100) && request.resource.data.name.size() > 0
         && text(request.resource.data.phone, 30) && request.resource.data.phone.size() > 0
+        && text(request.resource.data.email, 100) && request.resource.data.email.matches('.+@.+')
         && text(request.resource.data.get('company', ''), 150)
         && text(request.resource.data.get('item', ''), 200)
         && text(request.resource.data.get('details', ''), 3000);

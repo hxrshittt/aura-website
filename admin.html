@@ -8,28 +8,73 @@
 <style>
 *{box-sizing:border-box;margin:0;padding:0}
 body{font:16px/1.5 system-ui,sans-serif;background:#eef2f6;color:#18202e}
-header{background:#0a1f4d;color:#fff;padding:14px 20px;display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap}
-main{max-width:860px;margin:auto;padding:20px}
-button,select,.call{font:inherit;min-height:44px;padding:8px 16px;border-radius:6px;border:1px solid #c5ccd6;background:#fff;color:#0a1f4d;cursor:pointer;text-decoration:none;display:inline-flex;align-items:center}
+header{background:#0a1f4d;color:#fff;padding:12px 20px;display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap}
+main{max-width:900px;margin:auto;padding:20px}
+h2{font-size:18px;color:#0a1f4d;margin:20px 0 8px}
+button,select,input,textarea,.call{font:inherit;min-height:44px;padding:8px 14px;border-radius:6px;border:1px solid #c5ccd6;background:#fff;color:#0a1f4d}
+button,select,.call{cursor:pointer}
+.call{text-decoration:none;display:inline-flex;align-items:center}
 .primary{background:#1456a8;border-color:#1456a8;color:#fff}
-article{background:#fff;border-radius:8px;border-left:5px solid #1456a8;padding:16px;margin-top:14px;overflow-wrap:anywhere}
+button:disabled{opacity:.5;cursor:default}
+nav{display:flex;gap:6px;flex-wrap:wrap;margin-bottom:16px}
+nav button[aria-pressed=true]{background:#0a1f4d;color:#fff}
+article{background:#fff;border-radius:8px;border-left:5px solid #1456a8;padding:14px;margin-top:12px;overflow-wrap:anywhere}
 article.service{border-left-color:#0b6b6f}
 article.done{opacity:.55}
-article p{white-space:pre-wrap;margin:6px 0 12px}
+article.sub{margin-left:28px}
+article p{white-space:pre-wrap;margin:6px 0 10px}
+article img{width:96px;height:72px;object-fit:contain;float:right;background:#eef2f6;border-radius:6px}
 small{color:#566175;display:block}
-.row{display:flex;gap:8px;flex-wrap:wrap}
+.row{display:flex;gap:8px;flex-wrap:wrap;clear:both;margin-top:8px}
+form{background:#fff;border-radius:8px;padding:16px;display:grid;gap:12px}
+label{display:grid;gap:4px;font-weight:600;font-size:14px}
+input,textarea,select{width:100%;font-size:16px}
+#preview{max-width:220px;border-radius:6px}
 [hidden]{display:none!important}
 #msg{margin-bottom:12px}
 </style>
 </head>
 <body>
-<header><strong>AURA Admin</strong><button id="out" hidden>Sign out</button></header>
+<header><strong>AURA Admin</strong><span class="row" style="margin:0"><a class="call" href="index.html" target="_blank">View website</a><button id="out" hidden>Sign out</button></span></header>
 <main>
   <p id="msg" role="status">Loading...</p>
   <button id="in" class="primary" hidden>Sign in with Google</button>
   <div id="panel" hidden>
-    <label>Show <select id="filter"><option value="">All requests</option><option>Quote request</option><option>Service request</option></select></label>
-    <div id="list"></div>
+    <nav><button data-tab="requests">Requests</button><button data-tab="customers">Customers</button><button data-tab="products">Products</button><button data-tab="menus">Menus</button></nav>
+
+    <section id="requests">
+      <label>Show <select id="filter"><option value="">All requests</option><option>Quote request</option><option>Service request</option></select></label>
+      <div id="rlist"></div>
+    </section>
+
+    <section id="customers">
+      <div class="row"><button id="copy">Copy all emails</button><button id="csv">Download list (CSV)</button></div>
+      <div id="clist"></div>
+    </section>
+
+    <section id="products">
+      <form id="pform">
+        <strong id="ptitle">Add a product</strong>
+        <label>Name<input name="name" required maxlength="150"></label>
+        <label>Menu or submenu<select name="menu" id="pmenusel"></select></label>
+        <label>Short description<textarea name="summary" rows="2" required maxlength="500"></textarea></label>
+        <label>Details, one point per line<textarea name="details" rows="5" maxlength="5000"></textarea></label>
+        <label>Photo<input type="file" id="photo" accept="image/*"></label>
+        <img id="preview" alt="Selected photo" hidden>
+        <div class="row"><button class="primary" id="psave">Save product</button><button type="button" id="pcancel">Clear</button></div>
+      </form>
+      <div id="prodlist"></div>
+    </section>
+
+    <section id="menus">
+      <form id="mform">
+        <strong>Add a menu</strong>
+        <label>Name<input name="name" required maxlength="40"></label>
+        <label>Where<select name="parent" id="parentsel"></select></label>
+        <button class="primary">Add menu</button>
+      </form>
+      <div id="mlist"></div>
+    </section>
   </div>
 </main>
 <script src="config.js"></script>
@@ -37,46 +82,171 @@ small{color:#566175;display:block}
 const $ = s => document.querySelector(s);
 const say = t => $("#msg").textContent = t;
 const el = (tag, text, cls) => { const e = document.createElement(tag); e.textContent = text ?? ""; if (cls) e.className = cls; return e; };
+const button = (text, onclick) => Object.assign(el("button", text), {type: "button", onclick});
 
 async function start() {
   if (!window.FIREBASE?.projectId) return say("The admin panel is not connected yet: Firebase settings are missing in config.js.");
-  const sdk = window.FIREBASE_SDK;
-  const [{initializeApp}, A, F] = await Promise.all(["app","auth","firestore"].map(m => import(`${sdk}firebase-${m}.js`)));
+  const [{initializeApp}, A, F] = await Promise.all(["app", "auth", "firestore"].map(m => import(`${window.FIREBASE_SDK}firebase-${m}.js`)));
   const app = initializeApp(window.FIREBASE), auth = A.getAuth(app), db = F.getFirestore(app);
-  let rows = [], stop;
+  let requests = [], products = [], menus = [], stops = [], editing = null, photo = "";
   const failed = e => say("That did not work: " + (e.code || e.message));
+  const menuName = id => { const m = menus.find(x => x.id === id); return !m ? "No menu" : m.parent ? `${menuName(m.parent)} > ${m.name}` : m.name; };
+  const ordered = () => menus.filter(m => !m.parent).flatMap(m => [m, ...menus.filter(s => s.parent === m.id)]);
+  const saveMenus = items => F.setDoc(F.doc(db, "site", "menu"), {items}).then(() => say("Menus saved.")).catch(failed);
 
-  function draw() {
-    const shown = rows.filter(r => !$("#filter").value || r.type === $("#filter").value);
-    say(`${rows.filter(r => r.status === "new").length} new, ${rows.length} total`);
-    $("#list").replaceChildren(...shown.map(r => {
+  const tab = name => {
+    for (const s of document.querySelectorAll("#panel > section")) s.hidden = s.id !== name;
+    for (const b of document.querySelectorAll("nav button")) b.setAttribute("aria-pressed", b.dataset.tab === name);
+  };
+  for (const b of document.querySelectorAll("nav button")) b.onclick = () => tab(b.dataset.tab);
+  tab("requests");
+
+  function drawRequests() {
+    const shown = requests.filter(r => !$("#filter").value || r.type === $("#filter").value);
+    say(`${requests.filter(r => r.status === "new").length} new, ${requests.length} total`);
+    $("#rlist").replaceChildren(...shown.map(r => {
       const card = el("article", "", `${r.type === "Service request" ? "service" : ""} ${r.status === "done" ? "done" : ""}`);
       card.append(el("strong", `${r.name}${r.company ? ", " + r.company : ""}`),
         el("small", `${r.type} | ${r.createdAt?.toDate().toLocaleString("en-IN") ?? "just now"}`),
-        el("p", [r.item, r.details].filter(Boolean).join("\n")));
-      const row = el("div", "", "row"), call = el("a", "Call " + r.phone, "call");
-      call.href = "tel:" + String(r.phone).replace(/[^+\d]/g, "");
-      const ref = F.doc(db, "enquiries", r.id);
-      const done = el("button", r.status === "done" ? "Mark as new" : "Mark as done");
-      done.onclick = () => F.updateDoc(ref, {status: r.status === "done" ? "new" : "done"}).catch(failed);
-      const del = el("button", "Delete");
-      del.onclick = () => confirm(`Delete the request from ${r.name}? This cannot be undone.`) && F.deleteDoc(ref).catch(failed);
-      row.append(call, done, del); card.append(row);
+        el("small", r.email), el("p", [r.item, r.details].filter(Boolean).join("\n")));
+      const row = el("div", "", "row"), ref = F.doc(db, "enquiries", r.id);
+      const call = Object.assign(el("a", "Call " + r.phone, "call"), {href: "tel:" + String(r.phone).replace(/[^+\d]/g, "")});
+      row.append(call);
+      if (r.email) row.append(Object.assign(el("a", "Email", "call"), {href: "mailto:" + encodeURIComponent(r.email).replace("%40", "@")}));
+      row.append(button(r.status === "done" ? "Mark as new" : "Mark as done", () => F.updateDoc(ref, {status: r.status === "done" ? "new" : "done"}).catch(failed)),
+        button("Delete", () => confirm(`Delete the request from ${r.name}? This cannot be undone.`) && F.deleteDoc(ref).catch(failed)));
+      card.append(row);
+      return card;
+    }));
+    drawCustomers();
+  }
+
+  function customers() {
+    const seen = new Map();
+    for (const r of requests) {
+      if (!r.email) continue;
+      const key = r.email.trim().toLowerCase(), c = seen.get(key);
+      if (c) c.count++; else seen.set(key, {email: key, name: r.name, company: r.company || "", phone: r.phone, count: 1});
+    }
+    return [...seen.values()];
+  }
+  function drawCustomers() {
+    const list = customers();
+    $("#clist").replaceChildren(el("h2", `${list.length} customers`), ...list.map(c => {
+      const card = el("article");
+      card.append(el("strong", c.email), el("small", [c.name, c.company, c.phone, `${c.count} request(s)`].filter(Boolean).join(" | ")));
+      return card;
+    }));
+  }
+  $("#copy").onclick = () => navigator.clipboard.writeText(customers().map(c => c.email).join(", ")).then(() => say("Emails copied."), failed);
+  $("#csv").onclick = () => {
+    // A leading = + - @ would run as a formula in Excel, so it is prefixed.
+    const cell = v => `"${String(v).replace(/^([=+\-@\t\r])/, "'$1").replace(/"/g, '""')}"`;
+    const rows = [["Email", "Name", "Company", "Phone", "Requests"], ...customers().map(c => [c.email, c.name, c.company, c.phone, c.count])];
+    const a = Object.assign(document.createElement("a"), {href: URL.createObjectURL(new Blob(["\ufeff" + rows.map(r => r.map(cell).join(",")).join("\r\n")], {type: "text/csv"})), download: "aura-customers.csv"});
+    a.click(); URL.revokeObjectURL(a.href);
+  };
+
+  // Photos are shrunk in the browser so each fits inside its database record (1 MB limit), with no paid storage.
+  async function shrink(file) {
+    const img = await createImageBitmap(file), canvas = document.createElement("canvas");
+    for (let side = 1200; side >= 300; side -= 150) {
+      const k = Math.min(1, side / Math.max(img.width, img.height));
+      canvas.width = Math.round(img.width * k); canvas.height = Math.round(img.height * k);
+      const g = canvas.getContext("2d");
+      g.fillStyle = "#fff"; g.fillRect(0, 0, canvas.width, canvas.height); g.drawImage(img, 0, 0, canvas.width, canvas.height);
+      const url = canvas.toDataURL("image/jpeg", .82);
+      if (url.length < 250000) return url;
+    }
+    throw new Error("Photo is too large");
+  }
+  const preview = () => { $("#preview").hidden = !photo; $("#preview").src = photo || ""; };
+  $("#photo").onchange = async e => {
+    if (!e.target.files[0]) return;
+    $("#psave").disabled = true;
+    try { photo = await shrink(e.target.files[0]); preview(); }
+    catch { e.target.value = ""; say("That photo could not be read. Use a JPG or PNG."); }
+    finally { $("#psave").disabled = false; }
+  };
+  const clearForm = () => { editing = null; photo = ""; $("#pform").reset(); preview(); $("#ptitle").textContent = "Add a product"; };
+  $("#pcancel").onclick = clearForm;
+  $("#pform").onsubmit = async e => {
+    e.preventDefault();
+    const f = e.target.elements;
+    const data = {name: f.namedItem("name").value.trim(), menu: f.namedItem("menu").value, summary: f.summary.value.trim(), details: f.details.value.trim(), photo};
+    if (!data.name) return say("Enter a product name.");
+    $("#psave").disabled = true; say("Saving...");
+    try {
+      await (editing ? F.updateDoc(F.doc(db, "products", editing), data) : F.addDoc(F.collection(db, "products"), {...data, createdAt: F.serverTimestamp()}));
+      clearForm(); say("Product saved. Refresh the website to see it.");
+    } catch (err) { failed(err); }
+    finally { $("#psave").disabled = false; }
+  };
+
+  function drawProducts() {
+    $("#prodlist").replaceChildren(el("h2", `${products.length} products`), ...products.map(p => {
+      const card = el("article");
+      if (p.photo) card.append(Object.assign(el("img"), {src: p.photo, alt: ""}));
+      card.append(el("strong", p.name), el("small", menuName(p.menu)), el("p", p.summary));
+      const row = el("div", "", "row");
+      row.append(button("Edit", () => {
+        editing = p.id; photo = p.photo || ""; preview(); $("#photo").value = "";
+        const f = $("#pform").elements;
+        f.namedItem("name").value = p.name; f.namedItem("menu").value = p.menu || ""; f.summary.value = p.summary || ""; f.details.value = p.details || "";
+        $("#ptitle").textContent = "Edit product"; $("#pform").scrollIntoView();
+      }), button("Delete", () => confirm(`Delete ${p.name}? This cannot be undone.`) && F.deleteDoc(F.doc(db, "products", p.id)).then(() => editing === p.id && clearForm()).catch(failed)));
+      card.append(row);
       return card;
     }));
   }
 
-  $("#filter").onchange = draw;
+  function drawMenus() {
+    const tops = menus.filter(m => !m.parent), chosen = $("#pmenusel").value;
+    $("#parentsel").replaceChildren(new Option("Main menu", ""), ...tops.map(m => new Option(`Submenu of ${m.name}`, m.id)));
+    $("#pmenusel").replaceChildren(new Option("No menu", ""), ...ordered().map(m => new Option(menuName(m.id), m.id)));
+    $("#pmenusel").value = chosen;
+    $("#mlist").replaceChildren(...ordered().map(m => {
+      const card = el("article", "", m.parent ? "sub" : ""), row = el("div", "", "row");
+      const move = step => {
+        const peers = menus.filter(x => x.parent === m.parent), other = peers[peers.indexOf(m) + step];
+        if (!other) return;
+        const items = [...menus], i = items.indexOf(m), j = items.indexOf(other);
+        [items[i], items[j]] = [items[j], items[i]]; saveMenus(items);
+      };
+      card.append(el("strong", m.name));
+      row.append(button("Move up", () => move(-1)), button("Move down", () => move(1)),
+        button("Rename", () => { const name = prompt("New name", m.name)?.trim(); if (name) saveMenus(menus.map(x => x === m ? {...x, name: name.slice(0, 40)} : x)); }),
+        button("Delete", () => {
+          if (menus.some(x => x.parent === m.id) || products.some(p => p.menu === m.id)) return say(`Move or delete the submenus and products in ${m.name} first.`);
+          if (confirm(`Delete the menu ${m.name}?`)) saveMenus(menus.filter(x => x !== m));
+        }));
+      card.append(row);
+      return card;
+    }));
+  }
+  $("#mform").onsubmit = e => {
+    e.preventDefault();
+    const f = e.target.elements, name = f.namedItem("name").value.trim();
+    if (!name) return;
+    saveMenus([...menus, {id: crypto.randomUUID(), name, parent: f.parent.value}]);
+    e.target.reset();
+  };
+
+  $("#filter").onchange = drawRequests;
   $("#in").onclick = () => A.signInWithPopup(auth, new A.GoogleAuthProvider()).catch(failed);
   $("#out").onclick = () => A.signOut(auth);
   A.onAuthStateChanged(auth, user => {
-    stop?.(); rows = []; $("#list").replaceChildren();
+    stops.forEach(s => s()); stops = []; requests = []; products = []; menus = []; clearForm();
+    for (const id of ["#rlist", "#clist", "#prodlist", "#mlist"]) $(id).replaceChildren();
     $("#in").hidden = !!user; $("#out").hidden = !user; $("#panel").hidden = !user;
     if (!user) return say("Sign in with the admin Google account.");
-    say("Loading requests...");
-    stop = F.onSnapshot(F.query(F.collection(db, "enquiries"), F.orderBy("createdAt", "desc"), F.limit(200)),
-      snap => { rows = snap.docs.map(d => ({id: d.id, ...d.data()})); draw(); },
-      e => { $("#panel").hidden = true; say(e.code === "permission-denied" ? `${user.email} is not an admin.` : "Could not load: " + e.code); });
+    say("Loading...");
+    const denied = e => { $("#panel").hidden = true; say(e.code === "permission-denied" ? `${user.email} is not an admin.` : "Could not load: " + e.code); };
+    const watch = (ref, fn) => stops.push(F.onSnapshot(ref, fn, denied));
+    const docs = snap => snap.docs.map(d => ({...d.data(), id: d.id}));
+    watch(F.query(F.collection(db, "enquiries"), F.orderBy("createdAt", "desc"), F.limit(1000)), s => { requests = docs(s); drawRequests(); });
+    watch(F.query(F.collection(db, "products"), F.orderBy("createdAt", "desc")), s => { products = docs(s); drawProducts(); });
+    watch(F.doc(db, "site", "menu"), s => { menus = s.data()?.items || []; drawMenus(); drawProducts(); });
   });
 }
 start().catch(e => say("Could not start the admin panel: " + e.message));
