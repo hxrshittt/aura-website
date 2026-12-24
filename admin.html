@@ -76,6 +76,9 @@ article{margin:0}
 #rlist,#customers .row{margin-top:12px}
 #prodlist h2,#clist h2{margin:0}
 #products:not([hidden]),#menus:not([hidden]){display:grid;grid-template-columns:minmax(0,360px) minmax(0,1fr);gap:18px;align-items:start}
+#website:not([hidden]){display:grid;gap:14px}
+#slist{display:grid;gap:8px}
+#slist article{display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap}
 #mlist article{display:grid;grid-template-columns:minmax(0,1fr) auto;align-items:center;gap:10px;padding:10px 14px;min-height:66px}
 @media(max-width:699px){#mlist article{grid-template-columns:minmax(0,1fr)}}
 #mlist .row{margin:0;gap:6px}
@@ -118,6 +121,9 @@ article{margin:0}
   #prodlist h2{grid-column:1/-1;margin:0}
   #mform{position:static;grid-template-columns:auto minmax(0,1fr) minmax(0,1fr) auto;align-items:end}
   #mform>strong{align-self:center}
+  #cform{grid-template-columns:repeat(4,minmax(0,1fr));align-items:start}
+  #cform>strong,#cform>button{grid-column:1/-1;justify-self:start}
+  #cform>label:has(textarea[name=about]){grid-column:span 2}
   #mlist{display:block;columns:2;column-gap:14px}
   #mlist article{break-inside:avoid;margin-bottom:8px;padding:6px 10px;min-height:0;grid-template-columns:minmax(0,1fr)}
   #mlist article.sub{margin-left:18px}
@@ -135,7 +141,7 @@ article{margin:0}
   <p id="msg" role="status">Loading...</p>
   <button id="in" class="primary" hidden>Sign in with Google</button></div>
   <div id="panel" hidden>
-    <nav class="side"><button data-tab="requests">Requests</button><button data-tab="customers">Customers</button><button data-tab="products">Products</button><button data-tab="menus">Menus</button></nav>
+    <nav class="side"><button data-tab="requests">Requests</button><button data-tab="customers">Customers</button><button data-tab="products">Products</button><button data-tab="menus">Menus</button><button data-tab="website">Website</button></nav>
     <div class="content">
     <div class="banner"><div><h1 id="title"></h1><p id="hint"></p></div><div class="objects" aria-hidden="true"></div></div>
     <div class="stats">
@@ -178,6 +184,32 @@ article{margin:0}
       </form>
       <div id="mlist"></div>
     </section>
+
+    <section id="website">
+      <form id="cform">
+        <strong>Contact details</strong>
+        <label>Phone<input name="phone" maxlength="30"></label>
+        <label>Email shown on the website<input name="email" type="email" maxlength="100"></label>
+        <label>Address<input name="address" maxlength="200"></label>
+        <label>Business hours<input name="hours" maxlength="100" placeholder="Mon to Sat, 9:30 to 6:30"></label>
+        <strong>Page text</strong>
+        <label>About Us<textarea name="about" rows="3" maxlength="1500"></textarea></label>
+        <label>Products page heading<input name="ptitle" maxlength="80"></label>
+        <label>Service page heading<input name="stitle" maxlength="80"></label>
+        <strong>Why customers trust you (a box stays hidden while empty; use only real facts)</strong>
+        <label>Certifications, one per line<textarea name="certs" rows="3" maxlength="1000"></textarea></label>
+        <label>Experience<input name="experience" maxlength="120" placeholder="Serving laboratories since ..."></label>
+        <label>Client industries, one per line<textarea name="clients" rows="3" maxlength="1000"></textarea></label>
+        <label>Testimonials, one per line: words | name<textarea name="reviews" rows="3" maxlength="2000"></textarea></label>
+        <button class="primary">Save website text</button>
+      </form>
+      <form id="staff" hidden>
+        <strong>Staff logins</strong>
+        <label>Their Google account email<input name="who" type="email" required maxlength="100"></label>
+        <button class="primary">Give admin access</button>
+        <div id="slist"></div>
+      </form>
+    </section>
     </div>
   </div>
 </main>
@@ -198,7 +230,8 @@ async function start() {
   if (!window.FIREBASE?.projectId) return say("The admin panel is not connected yet: Firebase settings are missing in config.js.");
   const [{initializeApp}, A, F] = await Promise.all(["app", "auth", "firestore"].map(m => import(`${window.FIREBASE_SDK}firebase-${m}.js`)));
   const app = initializeApp(window.FIREBASE), auth = A.getAuth(app), db = F.getFirestore(app);
-  let requests = [], products = [], menus = [], stops = [], editing = null, photos = [];
+  let requests = [], products = [], menus = [], views = {}, stops = [], editing = null, photos = [];
+  const OWNER = "harshitprabtani007@gmail.com", STAGES = ["Received", "Diagnosis", "Repair or calibration", "Completed"];
   const failed = e => say("That did not work: " + (e.code || e.message));
   const menuName = id => { const m = menus.find(x => x.id === id); return !m ? "No menu" : m.parent ? `${menuName(m.parent)} > ${m.name}` : m.name; };
   const ordered = () => menus.filter(m => !m.parent).flatMap(m => [m, ...menus.filter(s => s.parent === m.id)]);
@@ -211,7 +244,8 @@ async function start() {
       requests: ["Requests", "Quote and service requests from the website."],
       customers: ["Customers", "Everyone who has written to you."],
       products: ["Products", "Add instruments with photos and details."],
-      menus: ["Menus", "Arrange what visitors see in the website menus."]}[name];
+      menus: ["Menus", "Arrange what visitors see in the website menus."],
+      website: ["Website", "Change the text and contact details visitors see."]}[name];
   };
   for (const b of document.querySelectorAll("nav button")) b.onclick = () => tab(b.dataset.tab);
   tab("requests");
@@ -230,13 +264,20 @@ async function start() {
       const card = el("article", "", `${r.type === "Service request" ? "service" : ""} ${r.status === "done" ? "done" : ""}`);
       card.append(el("strong", `${r.name}${r.company ? ", " + r.company : ""}`),
         el("small", `${r.type} | ${r.createdAt?.toDate().toLocaleString("en-IN") ?? "just now"}`),
-        el("small", r.email), el("p", [r.item, r.details].filter(Boolean).join("\n")));
+        el("small", [r.email, r.ticket].filter(Boolean).join(" | ")), el("p", [r.item, r.details].filter(Boolean).join("\n")));
       const row = el("div", "", "row"), ref = F.doc(db, "enquiries", r.id);
       const call = Object.assign(el("a", "Call " + r.phone, "call"), {href: "tel:" + String(r.phone).replace(/[^+\d]/g, "")});
       row.append(call);
       if (r.email) row.append(Object.assign(el("a", "Email", "call"), {href: "mailto:" + encodeURIComponent(r.email).replace("%40", "@")}));
       row.append(button(r.status === "done" ? "Mark as new" : "Mark as done", () => F.updateDoc(ref, {status: r.status === "done" ? "new" : "done"}).catch(failed)),
         button("Delete", () => confirm(`Delete the request from ${r.name}? This cannot be undone.`) && F.deleteDoc(ref).catch(failed)));
+      if (r.ticket) {
+        const stage = el("select");
+        stage.setAttribute("aria-label", "Service progress shown to the customer");
+        stage.append(new Option("Set progress...", ""), ...STAGES.map(s => new Option(s)));
+        stage.onchange = () => stage.value && F.updateDoc(F.doc(db, "tickets", r.ticket), {status: stage.value}).then(() => say(`${r.ticket}: ${stage.value}`)).catch(failed);
+        row.append(stage);
+      }
       card.append(row);
       return card;
     }));
@@ -318,7 +359,7 @@ async function start() {
     $("#prodlist").replaceChildren(el("h2", `${products.length} products`), ...products.map(p => {
       const card = el("article");
       if (p.photo) card.append(Object.assign(el("img"), {src: p.photo, alt: ""}));
-      card.append(el("strong", p.name), el("small", menuName(p.menu)), el("p", p.summary));
+      card.append(el("strong", p.name), el("small", `${menuName(p.menu)} | ${views[p.id] || 0} views`), el("p", p.summary));
       const row = el("div", "", "row");
       row.append(button("Edit", () => {
         editing = p.id; photos = [p.photo, ...(p.more || [])].filter(Boolean); preview();
@@ -351,6 +392,10 @@ async function start() {
           if (menus.some(x => x.parent === m.id) || products.some(p => p.menu === m.id)) return say(`Move or delete the submenus and products in ${m.name} first.`);
           if (confirm(`Delete the menu ${m.name}?`)) saveMenus(menus.filter(x => x !== m));
         }));
+      if (m.parent === "service") row.append(button("Describe", () => {
+        const text = prompt(`Short description of ${m.name}`, m.text || "");
+        if (text !== null) saveMenus(menus.map(x => x === m ? {...x, text: text.trim().slice(0, 200)} : x));
+      }));
       if (!m.fixed) card.append(row);
       return card;
     }));
@@ -363,12 +408,25 @@ async function start() {
     e.target.reset();
   };
 
+  $("#cform").onsubmit = e => {
+    e.preventDefault();
+    const data = Object.fromEntries([...new FormData(e.target)].map(([k, v]) => [k, v.trim()]));
+    F.setDoc(F.doc(db, "site", "content"), data).then(() => say("Website text saved. Refresh the website to see it.")).catch(failed);
+  };
+  $("#staff").onsubmit = e => {
+    e.preventDefault();
+    const who = e.target.elements.who.value.trim().toLowerCase();
+    if (confirm(`Give ${who} full admin access to requests, customers, products and website text?`))
+      F.setDoc(F.doc(db, "admins", who), {addedAt: F.serverTimestamp()}).then(() => { e.target.reset(); say(`${who} can now sign in.`); }).catch(failed);
+  };
+
   $("#filter").onchange = drawRequests;
   $("#in").onclick = () => A.signInWithPopup(auth, new A.GoogleAuthProvider()).catch(failed);
   $("#out").onclick = () => A.signOut(auth);
   A.onAuthStateChanged(auth, user => {
     stops.forEach(s => s()); stops = []; requests = []; products = []; menus = []; clearForm();
-    for (const id of ["#rlist", "#clist", "#prodlist", "#mlist"]) $(id).replaceChildren();
+    for (const id of ["#rlist", "#clist", "#prodlist", "#mlist", "#slist"]) $(id).replaceChildren();
+    $("#cform").reset(); views = {}; $("#staff").hidden = user?.email !== OWNER;
     document.body.classList.toggle("signed-out", !user); $("#in").hidden = !!user; $("#out").hidden = !user; $("#panel").hidden = !user;
     if (!user) return say("Sign in with the admin Google account.");
     say("Loading...");
@@ -377,6 +435,13 @@ async function start() {
     const docs = snap => snap.docs.map(d => ({...d.data(), id: d.id}));
     watch(F.query(F.collection(db, "enquiries"), F.orderBy("createdAt", "desc"), F.limit(1000)), s => { requests = docs(s); drawRequests(); });
     watch(F.query(F.collection(db, "products"), F.orderBy("createdAt", "desc")), s => { products = docs(s); drawProducts(); });
+    watch(F.doc(db, "site", "content"), s => { for (const [k, v] of Object.entries(s.data() || {})) { const field = $("#cform").elements.namedItem(k); if (field) field.value = v; } });
+    watch(F.collection(db, "stats"), s => { views = Object.fromEntries(s.docs.map(d => [d.id, d.data().views])); drawProducts(); });
+    if (user.email === OWNER) watch(F.collection(db, "admins"), s => $("#slist").replaceChildren(...s.docs.map(d => {
+      const card = el("article");
+      card.append(el("strong", d.id), button("Remove", () => confirm(`Remove admin access for ${d.id}?`) && F.deleteDoc(F.doc(db, "admins", d.id)).catch(failed)));
+      return card;
+    })));
     watch(F.doc(db, "site", "menu"), s => { menus = withMenuDefaults(s.data()?.items || []); drawMenus(); drawProducts(); });
   });
 }

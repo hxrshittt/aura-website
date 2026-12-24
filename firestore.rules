@@ -1,11 +1,10 @@
 rules_version = '2';
 service cloud.firestore {
   match /databases/{database}/documents {
-    function isAdmin() {
-      return request.auth != null
-        && request.auth.token.email == 'harshitprabtani007@gmail.com'
-        && request.auth.token.email_verified == true;
-    }
+    function signedIn() { return request.auth != null && request.auth.token.email_verified == true; }
+    function isOwner() { return signedIn() && request.auth.token.email == 'harshitprabtani007@gmail.com'; }
+    // Staff are added by the owner; the document id is their lower-case email.
+    function isAdmin() { return isOwner() || (signedIn() && exists(/databases/$(database)/documents/admins/$(request.auth.token.email))); }
     function text(v, max) { return v is string && v.size() <= max; }
 
     // Catalogue: anyone can read it, only the admin can change it.
@@ -22,9 +21,31 @@ service cloud.firestore {
       allow write: if isAdmin() && request.resource.data.items is list;
     }
 
+    match /site/content {
+      allow read: if true;
+      allow write: if isAdmin();
+    }
+    match /admins/{email} {
+      allow read, write: if isOwner();
+    }
+    // A service ticket holds only its progress. Whoever has the code can read that one; nobody else can list them.
+    match /tickets/{code} {
+      allow get: if true;
+      allow list, delete: if isAdmin();
+      allow create: if code.matches('AUR-[A-Z2-9]{8}') && request.resource.data.keys().hasOnly(['status','createdAt'])
+        && request.resource.data.status == 'Received' && request.resource.data.createdAt == request.time;
+      allow update: if isAdmin() && request.resource.data.status in ['Received','Diagnosis','Repair or calibration','Completed'];
+    }
+    // Anonymous view counts: a visitor can only add one.
+    match /stats/{id} {
+      allow read, delete: if isAdmin();
+      allow create: if request.resource.data.keys().hasOnly(['views']) && request.resource.data.views == 1;
+      allow update: if request.resource.data.keys().hasOnly(['views']) && request.resource.data.views == resource.data.views + 1;
+    }
+
     // shortcut: anyone can create, so bots can spam; turn on App Check if that starts.
     match /enquiries/{id} {
-      allow create: if request.resource.data.keys().hasOnly(['type','name','email','company','phone','item','details','status','createdAt'])
+      allow create: if request.resource.data.keys().hasOnly(['type','name','email','company','phone','item','details','status','createdAt','ticket'])
         && request.resource.data.keys().hasAll(['type','name','email','phone','status','createdAt'])
         && request.resource.data.type in ['Quote request','Service request']
         && request.resource.data.status == 'new'
@@ -34,7 +55,8 @@ service cloud.firestore {
         && text(request.resource.data.email, 100) && request.resource.data.email.matches('.+@.+')
         && text(request.resource.data.get('company', ''), 150)
         && text(request.resource.data.get('item', ''), 200)
-        && text(request.resource.data.get('details', ''), 3000);
+        && text(request.resource.data.get('details', ''), 3000)
+        && text(request.resource.data.get('ticket', ''), 12);
       allow read, delete: if isAdmin();
       allow update: if isAdmin()
         && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['status']);
