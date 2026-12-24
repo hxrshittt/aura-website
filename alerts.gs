@@ -36,7 +36,7 @@ function doPost(e) {
   const mail = {
     to: Session.getEffectiveUser().getEmail(),
     name: "Aura website",
-    subject: ("New " + (v("type") || "website") + " request from " + (v("name") || "a visitor")).replace(/\s+/g, " "),
+    subject: ("New " + (v("type").replace(/ request$/i, "") || "website") + " request from " + (v("name") || "a visitor")).replace(/\s+/g, " "),
     body: keys.filter(v).map(k => k + ": " + v(k)).join("\n") + "\n\nAlso saved in the admin panel."
   };
   mail.htmlBody = page(mail.subject, '<table cellpadding="6">' + keys.filter(v).map(k =>
