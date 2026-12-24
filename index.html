@@ -261,6 +261,45 @@ main>div:not([hidden]){animation:rise .5s ease}
 @media(max-width:699px){.door:first-child,.door:last-child{padding:40px 20px}}
 @media(max-width:380px){.brand small{display:none}}
 @media(orientation:landscape) and (max-height:500px){.page-head .wrap{grid-template-columns:repeat(2,minmax(0,1fr));min-height:0}}
+.obj{position:absolute;z-index:3;pointer-events:none}
+.obj.molecule{width:27%;aspect-ratio:1;left:-3%;top:-2%}
+.obj.flask{width:19%;aspect-ratio:3/4;right:-4%;bottom:0}
+.obj.helix{width:17%;aspect-ratio:1/2;right:-2%;top:8%}
+.page-head .obj.molecule{width:24%}
+.lab{background:linear-gradient(180deg,#0a1f4d,#050f2b);overflow:hidden}
+#models{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));align-items:center;gap:12px;padding-top:28px;padding-bottom:28px}
+#models .obj{position:static;width:100%;height:230px}
+@media(pointer:coarse){.stage,.tiles a,.card .shot{animation:sway 7s ease-in-out infinite}}
+@keyframes sway{0%,100%{transform:perspective(900px) rotateY(-11deg) rotateX(3deg)}50%{transform:perspective(900px) rotateY(11deg) rotateX(-3deg)}}
+@media(max-width:699px){
+  header .wrap{gap:8px;padding:0 14px}
+  .brand{gap:6px;font-size:17px}
+  .brand img{height:34px}
+  .brand small{font-size:7px;letter-spacing:.12em}
+  header .cta{display:inline-block;margin-left:auto;padding:9px 10px;font-size:11.5px;white-space:nowrap}
+  .burger{margin-left:0;padding:8px 10px}
+  .stage,.stage>svg,.stage>img{max-width:340px}
+  .stage>svg{width:100%}
+  #dots{gap:6px}
+  #dots button{font-size:9.5px;line-height:1.3;padding-left:0;padding-right:0;overflow-wrap:anywhere}
+  .split{grid-template-columns:repeat(2,minmax(0,1fr))}
+  .door:first-child,.door:last-child{padding:24px 12px;align-content:start;gap:10px}
+  .door .stage{order:-1}
+  .door h2{font-size:21px}
+  .door p{font-size:13px;margin-bottom:14px}
+  .door span{font-size:13px}
+  #models{gap:4px;padding:16px 10px}
+  #models .obj{height:130px}
+  #plist,#slist,.steps{grid-template-columns:repeat(2,minmax(0,1fr));gap:12px}
+  #plist .card{padding:8px 8px 12px}
+  #plist .card h3,#slist .card h3,.steps h3{font-size:14px;overflow-wrap:anywhere}
+  .card p,.steps p{font-size:12.5px}
+  #slist .card{padding:14px;margin:0}
+  .steps li{padding:14px}
+  .cols{grid-template-columns:repeat(2,minmax(0,1fr));gap:24px 14px}
+  .cols>div:last-child{grid-column:1/-1}
+}
+@media(max-width:379px){header .cta{display:none}.burger{margin-left:auto}}
 @media(max-width:920px){
   .menu.cat ul,.menu.cat:hover ul,.menu.cat:focus-within ul{display:block;position:static;border:0;box-shadow:none;padding:0 0 0 18px;min-width:0}
 }
@@ -298,6 +337,7 @@ main>div:not([hidden]){animation:rise .5s ease}
     <a class="door" href="#products"><div><h2>Instruments</h2><p>Analytical and laboratory instruments for quality control and research.</p><span>Browse products</span></div><div class="stage" data-art="4"></div></a>
     <a class="door s" href="#service"><div><h2>Service</h2><p>Installation, calibration, repair and annual maintenance for your laboratory.</p><span>See services</span></div><div class="stage" data-art="5"></div></a>
   </div>
+  <div class="lab"><div class="wrap" id="models"></div></div>
   <section><div class="wrap"><h2 id="tabtitle">Instruments by industry</h2><div class="tabs" id="tabs"></div><div class="tiles" id="ilist"></div></div></section>
 </div>
 
@@ -396,21 +436,29 @@ const ART = (() => {
   let px = 0;
   addEventListener("pointermove", e => px = e.clientX / innerWidth - .5);
 
-  window.orbit = (host, light = false) => {
-    const layers = ["o-back", "o-front"].map(name => {
-      const c = document.createElement("canvas"); c.className = name; c.setAttribute("aria-hidden", "true"); host.append(c); return c;
-    });
+  // One frame loop for every canvas: skips what is off screen or hidden, and draws once if motion is reduced.
+  function loop(host, layers, paint) {
     const draw = ms => {
       if (!host.isConnected) return;
       if (!calm) requestAnimationFrame(draw);
       const box = host.getBoundingClientRect();
       if (!box.width || box.bottom < 0 || box.top > innerHeight || host.checkVisibility?.({visibilityProperty: true}) === false) return;
       const w = host.clientWidth, h = host.clientHeight, d = Math.min(devicePixelRatio || 1, 2), t = calm ? 2 : ms / 1000;
-      const [back, front] = layers.map(c => {
+      paint(layers.map(c => {
         if (c.width !== Math.round(w * d)) c.width = Math.round(w * d);
         if (c.height !== Math.round(h * d)) c.height = Math.round(h * d);
         const g = c.getContext("2d"); g.setTransform(d, 0, 0, d, 0, 0); g.clearRect(0, 0, w, h); return g;
-      });
+      }), w, h, t);
+    };
+    requestAnimationFrame(draw);
+    if (calm) addEventListener("scroll", () => requestAnimationFrame(draw), {passive: true});
+  }
+
+  window.orbit = (host, light = false) => {
+    const layers = ["o-back", "o-front"].map(name => {
+      const c = document.createElement("canvas"); c.className = name; c.setAttribute("aria-hidden", "true"); host.append(c); return c;
+    });
+    loop(host, layers, ([back, front], w, h, t) => {
       const size = Math.min(w * .42, h * .55), yaw = Math.sin(t * .25) * .35 + px * .9;
       for (const [r, tilt, roll, speed, count] of RINGS) {
         const at = a => {
@@ -431,8 +479,75 @@ const ART = (() => {
           (z < 0 ? back : front).drawImage(balls[light ? "light" : "dark"], x - s / 2, y - s / 2, s, s);
         }
       }
-    };
-    requestAnimationFrame(draw);
+    });
+  };
+
+  // Rotating laboratory objects, drawn from real 3D points.
+  const atoms = {blue: balls.dark, navy: balls.light, white: sphere("#eef4ff", "#8fa3c4"), teal: sphere("#5fe0d2", "#0b6b6f")};
+  const rim = (r, y, a) => [r * Math.cos(a), y, r * Math.sin(a)];
+  const SHAPES = {
+    molecule() {
+      const pts = [], lines = [];
+      for (let i = 0; i < 6; i++) {
+        const a = i * Math.PI / 3, p = rim(.56, 0, a), q = rim(.95, i % 2 ? .22 : -.22, a);
+        pts.push([p, i % 2 ? "blue" : "navy", .3], [q, i % 3 ? "white" : "teal", .2]);
+        lines.push([p, rim(.56, 0, a + Math.PI / 3)], [p, q]);
+      }
+      return {pts, lines};
+    },
+    helix() {
+      const pts = [], lines = [];
+      for (let i = 0; i < 13; i++) {
+        const a = i * .52, y = i / 6 - 1, p = rim(.42, y, a), q = rim(.42, y, a + Math.PI);
+        pts.push([p, "blue", .17], [q, "teal", .17]); lines.push([p, q]);
+      }
+      return {pts, lines};
+    },
+    flask() {
+      // [radius, height] from the lip down; rows from index 3 hold the liquid.
+      const profile = [[.27, -1], [.21, -.93], [.21, -.38], [.46, .12], [.74, .66], [.8, .84], [.68, .92], [0, .92]], faces = [];
+      for (let j = 0; j + 1 < profile.length; j++) for (let i = 0; i < 24; i++) {
+        const a = i / 24 * 6.2832, b = (i + 1) / 24 * 6.2832, [r, y] = profile[j], [s, z] = profile[j + 1];
+        faces.push({v: [rim(r, y, a), rim(r, y, b), rim(s, z, b), rim(s, z, a)], a: (a + b) / 2, liquid: j >= 3});
+      }
+      return {faces};
+    }
+  };
+  window.solid = (host, kind) => {
+    const c = document.createElement("canvas"); c.className = "obj " + kind; c.setAttribute("aria-hidden", "true"); host.append(c);
+    const {pts = [], lines = [], faces = []} = SHAPES[kind]();
+    loop(c, [c], ([g], w, h, t) => {
+      const yaw = t * .7 + px * 1.5, pitch = .38, size = Math.min(w * .44, h * .42);
+      const cy = Math.cos(yaw), sy = Math.sin(yaw), cp = Math.cos(pitch), sp = Math.sin(pitch);
+      const at = ([x, y, z]) => {
+        [x, z] = [x * cy + z * sy, z * cy - x * sy];
+        [y, z] = [y * cp + z * sp, z * cp - y * sp];
+        const k = 4 / (4 - z);
+        return [w / 2 + x * size * k, h / 2 + y * size * k, z, k];
+      };
+      const jobs = [];
+      for (const f of faces) {
+        const q = f.v.map(at), z = (q[0][2] + q[2][2]) / 2, lit = .5 + .5 * Math.cos(f.a + yaw - 2.2);
+        jobs.push([z, () => {
+          g.fillStyle = f.liquid ? `rgba(${40 + 90 * lit | 0},${150 + 80 * lit | 0},255,.5)` : `rgba(${170 + 80 * lit | 0},${200 + 55 * lit | 0},255,${.14 + .22 * lit})`;
+          g.beginPath(); q.forEach((p, i) => g[i ? "lineTo" : "moveTo"](p[0], p[1])); g.closePath(); g.fill();
+        }]);
+      }
+      for (const [a, b] of lines) {
+        const p = at(a), q = at(b);
+        jobs.push([(p[2] + q[2]) / 2, () => { g.strokeStyle = "rgba(120,170,235,.85)"; g.lineWidth = size * .045; g.beginPath(); g.moveTo(p[0], p[1]); g.lineTo(q[0], q[1]); g.stroke(); }]);
+      }
+      for (const [point, tint, d] of pts) {
+        const [x, y, z, k] = at(point), s = d * size * k;
+        jobs.push([z, () => g.drawImage(atoms[tint], x - s / 2, y - s / 2, s, s)]);
+      }
+      jobs.sort((a, b) => a[0] - b[0]).forEach(j => j[1]());
+      if (faces.length) for (const [r, y] of [[.27, -1], [.62, .42], [.8, .84]]) {
+        g.strokeStyle = "rgba(215,235,255,.9)"; g.lineWidth = 1.4; g.beginPath();
+        for (let i = 0; i <= 40; i++) { const p = at(rim(r, y, i / 40 * 6.2832)); g[i ? "lineTo" : "moveTo"](p[0], p[1]); }
+        g.stroke();
+      }
+    });
   };
 
   // 3D tilt that follows a mouse; touch screens and reduced motion keep things still.
@@ -524,7 +639,7 @@ function drawSlides() {
   $("#slides").innerHTML = slides.map(([p, bullets]) => `<div class="slide wrap"><div><h1>${esc(p.title || p.name)}</h1><ul>${bullets.map(x => `<li>${esc(x)}</li>`).join("")}</ul>
     <div class="actions"><a class="btn" href="#" data-product="${esc(p.id)}">View details</a><a class="btn ghost" href="#" data-jump="quote">Request a quote</a></div></div>
     <div class="stage">${picture(p)}</div></div>`).join("");
-  for (const stage of document.querySelectorAll("#slides .stage")) orbit(stage);
+  for (const stage of document.querySelectorAll("#slides .stage")) { orbit(stage); solid(stage, "molecule"); solid(stage, "flask"); }
   $("#dots").replaceChildren(...slides.map(([p], i) => Object.assign(document.createElement("button"), {textContent: p.title || p.name, onclick: () => show(i)})));
   show(0);
 }
@@ -664,7 +779,9 @@ for (const f of document.querySelectorAll("form")) {
 document.querySelectorAll("main section, .door, .steps li").forEach(e => e.classList.add("reveal"));
 drawCatalogue(); route(); reveal();
 for (const s of document.querySelectorAll("[data-art]")) s.innerHTML = ART(+s.dataset.art);
-for (const s of document.querySelectorAll(".page-head .stage")) orbit(s);
+for (const s of document.querySelectorAll(".page-head .stage")) { orbit(s); solid(s, "helix"); solid(s, "molecule"); }
+for (const [door, kind] of [[".door:not(.s) .stage", "flask"], [".door.s .stage", "molecule"]]) solid($(door), kind);
+for (const kind of ["molecule", "flask", "helix"]) solid($("#models"), kind);
 orbit($("#about .stage"), true);
 loadCatalogue().catch(e => console.warn("Catalogue not loaded, showing the sample range.", e));
 
